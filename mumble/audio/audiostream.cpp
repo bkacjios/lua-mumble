@@ -254,10 +254,10 @@ bool AudioStream::tryPin() {
 	if (reclaimed.load(std::memory_order_acquire)) return false;
 
 	// Add to the usecount
-	usecount.fetch_add(1, std::memory_order_acq_rel);
+	usecount.fetch_add(1, std::memory_order_seq_cst);
 
 	// If it became reclaimed after increment, drop the pin
-	if (reclaimed.load(std::memory_order_acquire)) {
+	if (reclaimed.load(std::memory_order_seq_cst)) {
 		// Subtract from the usecount
 		usecount.fetch_sub(1, std::memory_order_acq_rel);
 		// Failure
@@ -413,7 +413,7 @@ void AudioStream::unreferenceLocked(lua_State *l) {
 	uv_mutex_unlock(&client->inner_mutex);
 
 	// Mark reclaimed, will no longer be pinnable
-	reclaimed.store(true, std::memory_order_release);
+	reclaimed.store(true, std::memory_order_seq_cst);
 
 	// Transfer the active ref to reclaim_ref so Lua won't GC too early
 	if (refrence > LUA_NOREF) {
@@ -424,7 +424,7 @@ void AudioStream::unreferenceLocked(lua_State *l) {
 	resetPlaybackState();
 
 	// If no one is holding a pin, queue immediately for reclaim
-	if (usecount.load(std::memory_order_acquire) == 0 && reclaim_ref > LUA_NOREF) {
+	if (usecount.load(std::memory_order_seq_cst) == 0 && reclaim_ref > LUA_NOREF) {
 		uv_mutex_lock(&client->inner_mutex);
 		client->reclaim_list.add(reclaim_ref, this);
 		uv_mutex_unlock(&client->inner_mutex);
